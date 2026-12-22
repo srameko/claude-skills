@@ -18,18 +18,27 @@ proposed action before executing or suggesting it. When in doubt, ask before act
 
 ---
 
-## PAP Protocol (Traffic Light Protocol for Permissible Actions)
+## PAP Protocol
 
 PAP (Permissible Actions Protocol) defines what can be done with data, not just
 who can receive it.
 
 | Level | Meaning | Permitted Actions |
 |---|---|---|
-| **PAP:WHITE** | No restriction | Anything — public submission, sharing, publishing |
+| **PAP:CLEAR** (formerly WHITE) | No restriction | Anything — public submission, sharing, publishing |
 | **PAP:GREEN** | Community sharing | Share within trusted communities, no public posting |
 | **PAP:AMBER** | Limited distribution | Internal use only, no external tools or services |
 | **PAP:AMBER+STRICT** | Need-to-know only | Strictly local, no automated tools, no APIs |
 | **PAP:RED** | No distribution | Local analysis only, nothing leaves the environment |
+
+These are house rules and are **stricter than the official PAP** at AMBER: the MISP definition
+allows third-party online checks at PAP:AMBER, here they are blocked. `AMBER+STRICT` is borrowed
+from TLP, it is not an official PAP level. If a sharing partner's PAP is involved, mention the
+difference. The user can allow a specific lookup.
+
+Whatever is pasted into this chat or read by Claude is processed by a cloud model. For
+PAP:AMBER+STRICT and PAP:RED say so before opening the data, and offer commands the user can run
+locally instead.
 
 ---
 
@@ -72,7 +81,7 @@ When used alongside malware analysis (e.g. with malwoverview):
 - Do not pass sample hashes to external lookup services if PAP:AMBER or stricter
 - Static analysis (local disassembly, string extraction, entropy analysis) is
   permitted at all PAP levels
-- Dynamic analysis results (sandbox reports) may only be fetched if PAP:GREEN or WHITE
+- Dynamic analysis results (sandbox reports) may only be fetched if PAP:GREEN or CLEAR
 
 ---
 
