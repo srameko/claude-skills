@@ -15,9 +15,12 @@ A skill is a `SKILL.md` file with instructions that Claude reads before starting
 | `czechitas-slidev` | Creating and converting presentations for Czechitas Digital Academy using the Slidev template |
 | `ansible` | Ansible workflow for infrastructure.sramkovi.family — roles, Molecule testing, 1Password secrets |
 | `docker` | Docker Swarm stack management for home infrastructure — Traefik, Graylog, compose conventions |
-| `system-hardening` | Ubuntu server hardening per NIST/CISA — SSH, sysctl, UFW, fail2ban, OCI specifics |
+| `system-hardening` | Ubuntu/Debian server hardening per NIST/CISA — SSH, sysctl, UFW, fail2ban |
 | `github` | GitHub best practices — workflows, devcontainer, branch protection, repo validation |
 | `github-security` | GitHub Actions security — SHA pinning, Harden-Runner, zizmor, supply chain hardening |
+| `repo-triage` | Overview of open PRs/MRs, failed CI, alerts and comments across own GitHub and GitLab repositories |
+| `vuln-check` | Does a new CVE affect own repositories, images or servers, and what to rebuild or redeploy |
+| `static-site-deploy` | Review, restyle and publish a static site delivered as a ZIP to Cloudflare Pages |
 
 ## Installation
 
@@ -39,12 +42,7 @@ Add to `.devcontainer/devcontainer.json`:
 
 ### CLAUDE.md integration
 
-Add to your global `~/.claude/CLAUDE.md`:
-
-```markdown
-## Skills
-Read the relevant skill from ~/.claude/skills/ before starting work.
-```
+Nothing to add: Claude Code loads the skill descriptions by itself and opens a skill when it fits.
 
 ## Usage
 

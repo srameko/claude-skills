@@ -11,148 +11,75 @@ description: >
 
 # Docker Skill
 
-## Repository
-`https://github.com/srameko/docker.home.ondrejsramek.cz`
+Repo: `~/Dev/docker.home.ondrejsramek.cz` (`srameko/docker.home.ondrejsramek.cz`).
+The repo is the source of truth: read `README.md`, `stack.env` and the compose file
+before a change. This skill holds only the conventions that are easy to get wrong.
 
----
+## Layout
 
-## Structure
+- `stacks/<stack>/dckr-cmps.yml`: one Portainer stack per directory. `home` runs
+  Traefik, AdGuard, Graylog with its databases, and netatmo-to-zivyobraz. `inventory`
+  (Dependency-Track) may still be on its own branch; check `ls stacks/`.
+- `stack.env`: image versions.
+- The host itself (Cockpit, Traefik file-provider routes) belongs to the
+  infrastructure repo, see the ansible skill.
 
-```
-stack.env                    ← image version pins (single source of truth for upgrades)
-stacks/
-  home/dckr-cmps.yml         ← main stack: Traefik, AdGuard, certs-dumper, Homarr
-  logging/dckr-cmps.yml      ← logging stack: Graylog, OpenSearch, MongoDB
-.github/
-  workflows/lint.yml         ← validate compose + Trivy secret/misconfig scan
-  dependabot.yml             ← weekly GitHub Actions updates (grouped)
-```
+## Deployment
 
----
+- Target: a single Raspberry Pi 5 (`linux/arm64`), Swarm manager. Check that a new
+  image has an arm64 manifest.
+- **Portainer deploys from Git.** Do not run `docker stack deploy` by hand and do not
+  suggest it as the normal path. Deploy only when the user says so.
+- Keep the stack name `home`: it prefixes the network and volume names.
+- Docker is not installed on the user's Mac. Compose validation runs in CI, so say
+  when a change has not been validated locally.
 
-## Stacks Overview
+## Conventions
 
-### home stack
-| Service | Image | Purpose |
-|---|---|---|
-| traefik | `dhi.io/traefik` | Reverse proxy, TLS via ACME (Active24 DNS challenge) |
-| adguardhome | `adguard/adguardhome` | DNS server |
-| certs-dumper | `ldez/traefik-certs-dumper` | Dumps Traefik certs to files for other services |
-| homarr | `ghcr.io/homarr-labs/homarr` | Dashboard |
+**Versions**: the compose file uses `${VAR:-default}` and `stack.env` carries the same
+value. Change **both**, or a missing env file silently deploys the old version.
 
-### logging stack
-| Service | Image | Purpose |
-|---|---|---|
-| graylog | `graylog/graylog` | Log aggregation (GELF UDP 12201) |
-| opensearch | `opensearchproject/opensearch` | Search backend for Graylog |
-| mongo | `mongo` | Graylog metadata store |
+**Secrets**: external Swarm secrets only, never values in compose or `stack.env`. They
+must exist before the deploy. The way to read them differs per image, so check its docs:
+- most images: `VAR_FILE=/run/secrets/NAME`
+- Graylog: `GRAYLOG_PASSWORD_SECRET__FILE`, with a **double** underscore
+- Dependency-Track: `$${file::/run/secrets/NAME}` (doubled `$` against interpolation)
 
----
+**Networks**: `proxy` is external and only for services Traefik routes to. Databases stay
+on a stack-internal overlay.
 
-## Key Patterns
+**Volumes**: bind mounts under `/volume1/docker/<service>/`. The directory must exist on
+the Pi with the right owner before the deploy. Swarm does not create it.
 
-### Image Version Management
-All versions are pinned in `stack.env` — **never hardcode versions in compose files**:
-```env
-TRAEFIK=3-dev
-ADGUARD=latest
-GRAYLOG=7.0.4
-```
-To upgrade a service: update `stack.env` → redeploy stack.
+**Logging**: new services use the `local` driver with `max-size: "10m"`, `max-file: "5"`.
+Only Traefik sends GELF to Graylog.
 
-### Secrets
-Secrets are Docker Swarm external secrets — **never put secrets in compose files or stack.env**:
+**Swarm**: use `deploy:` (`restart_policy`, `placement`), not `restart:`; no `init: true`.
+Escape `$` as `$$` in inline scripts.
+
+**Traefik labels** go under `deploy.labels`:
 ```yaml
-secrets:
-  MY_SECRET:
-    external: true
+- "traefik.enable=true"
+- "traefik.swarm.network=proxy"
+- "traefik.http.routers.<n>.rule=Host(`<sub>.home.sramkovi.family`)"
+- "traefik.http.routers.<n>.entrypoints=websecure"
+- "traefik.http.routers.<n>.tls=true"
+- "traefik.http.routers.<n>.tls.certresolver=le"
+- "traefik.http.services.<n>.loadbalancer.server.port=<port>"
 ```
-Access in container via `_FILE` convention:
-```yaml
-environment:
-  - MY_VAR_FILE=/run/secrets/MY_SECRET
-```
+For LAN-only services add an `ipallowlist` middleware (pattern in the `inventory` stack).
 
-### Networking
-- `proxy` network: external overlay, shared between stacks for Traefik routing
-- `graylog_net`: internal overlay, logging stack only
-- Services not needing external access should NOT be on `proxy`
+## Adding a service
 
-### Logging
-All services log to Graylog via GELF:
-```yaml
-logging:
-  driver: gelf
-  options:
-    gelf-address: "udp://192.168.1.4:12201"
-    tag: <service-name>
-```
+1. Version in `stack.env` and as the default in compose.
+2. Service, network, volume, logging and secrets as above.
+3. README: service table, required secrets and directories to create on the Pi.
+4. DNS record for the new hostname, unless a wildcard covers it.
+5. New stack file: add it to the validation loop in `.github/workflows/lint.yml`.
 
-### Traefik Labels Pattern
-```yaml
-deploy:
-  labels:
-    - traefik.enable=true
-    - traefik.http.routers.<n>.rule=Host(`<subdomain>.home.sramkovi.family`)
-    - traefik.http.routers.<n>.entrypoints=websecure
-    - traefik.http.routers.<n>.tls=true
-    - traefik.http.routers.<n>.tls.certresolver=le
-    - traefik.http.services.<n>.loadbalancer.server.port=<port>
-    - traefik.swarm.network=proxy
-```
+## CI
 
-### Volumes
-Volumes use local bind mounts to `/volume1/docker/<service>/`:
-```yaml
-volumes:
-  my_data:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: /volume1/docker/<service>/data
-```
-
----
-
-## Adding a New Service
-
-1. Add image version to `stack.env`
-2. Add service to appropriate stack compose file
-3. Use external secret if credentials needed
-4. Add to `proxy` network + Traefik labels if web-accessible
-5. Add GELF logging
-6. Use bind mount volume under `/volume1/docker/<service>/`
-7. Test locally: `docker compose -f stacks/<stack>/dckr-cmps.yml config --quiet --no-interpolate`
-
----
-
-## CI Workflow
-
-**lint.yml** runs on every push/PR:
-1. `docker compose config --quiet --no-interpolate` — validates both stack files
-2. Trivy scan — secrets + misconfigs, CRITICAL/HIGH, exit-code 1
-
-Actions are **SHA-pinned** — maintain when updating.
-
-**Dependabot** updates GitHub Actions weekly (grouped as `actions`).
-
----
-
-## Common Operations
-
-```bash
-# Validate compose locally
-docker compose -f stacks/home/dckr-cmps.yml config --quiet --no-interpolate
-
-# Deploy/update stack (Docker Swarm)
-docker stack deploy -c stacks/home/dckr-cmps.yml home
-docker stack deploy -c stacks/logging/dckr-cmps.yml logging
-
-# Check stack status
-docker stack services home
-docker stack services logging
-
-# View service logs
-docker service logs home_traefik -f
-```
+- `lint.yml`: `docker stack config` with the same Docker version as the Pi, plus Trivy
+  (secret, misconfig). Bump the image tag and digest together with the Pi.
+- `trufflehog.yml`, `zizmor.yml`; Dependabot with auto-merge of patch and minor updates.
+- Harden-Runner was removed here on purpose. Do not add it back.

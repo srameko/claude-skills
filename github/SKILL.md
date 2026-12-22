@@ -43,7 +43,8 @@ about the project without needing to re-explain every session.
 - How to run, test, deploy
 - Any gotchas or non-obvious decisions
 
-Keep it concise — it's loaded into context on every session.
+Keep it concise — it's loaded into context on every session. Leave out what the code or README
+already says and general rules from the global `~/.claude/CLAUDE.md`.
 
 ---
 
@@ -161,6 +162,7 @@ updates:
 ```
 
 Dependabot PRs for actions include the new SHA — review and merge to keep pinning current.
+For the cooldown and auto-merge pattern see the github-security skill.
 
 ---
 
@@ -192,7 +194,7 @@ Then propose a test suite — user confirms — then write the tests — then wr
 | Content type | Suggested tests |
 |---|---|
 | Ansible roles | Molecule (converge + idempotence + verify) |
-| Docker Compose | `docker compose config --quiet --no-interpolate` |
+| Docker Compose | `docker compose config --quiet --no-interpolate`; Swarm stacks `docker stack config` |
 | Terraform/OpenTofu | `terraform validate`, `tflint` |
 | Node.js / npm | `npm ci`, `npm test`, `npm run build` |
 | Python | `pytest`, `ruff`, `mypy` |
@@ -236,7 +238,7 @@ Settings → Branches → Ruleset → Require status checks → add job name.
 
 This ensures nothing merges without passing validation.
 
-### Key Principle
+### Key Principle and Branch Protection
 
 > Never add content to a repo without a CI check that would catch it being broken.
 > If you can't test it automatically, document why and what the manual check is.
@@ -249,7 +251,11 @@ Recommended settings for `main`:
 - ✅ Do not allow bypassing the above settings
 - ✅ Restrict force pushes
 
-Set via: Settings → Branches → Add branch ruleset
+Set via: Settings → Branches → Add branch ruleset. This changes repository settings, so agree on it
+with the user first.
+
+**Exception:** do not require checks whose workflows have `paths:` filters. A PR that does not touch
+those paths never gets the check and can never merge (this is why the infrastructure repo has none).
 
 ---
 
@@ -282,9 +288,10 @@ For course/presentation repos (Czechitas), follow the template in the czechitas-
 Always include:
 ```
 # Secrets and generated files
-*.env
-*.yml.secret
-host_vars/*.yml    # for Ansible (generated from 1Password)
+.env
+.env.*
+!.env.example
+.dev.vars
 
 # OS
 .DS_Store
@@ -302,7 +309,7 @@ Use `gitignore.io` or GitHub's template for language-specific ignores.
 
 ## Commit Conventions
 
-Use conventional commits for clarity:
+Follow the style and language of the repo's own `git log`. For a new repo use conventional commits:
 ```
 feat: add new scenario
 fix: correct translation in Czech
@@ -315,7 +322,8 @@ ci: add SHA pinning to workflows
 
 ## Common Pitfalls
 
-- **Secrets in workflows** — never use `env:` for secrets, always `${{ secrets.NAME }}`
+- **Secrets in workflows** — pass them through step-level `env:` from `${{ secrets.NAME }}`, never
+  interpolate them into a `run:` script
 - **`npm install` in CI** — use `npm ci` to enforce lockfile (see github-security skill)
 - **Missing `cache:` in setup-node/setup-python** — slows down CI unnecessarily
 - **No path filters** — without `paths:`, every push triggers every workflow

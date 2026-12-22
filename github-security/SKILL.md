@@ -29,18 +29,21 @@ All hardening recommendations below are grounded in that firsthand experience.
 - uses: aquasecurity/trivy-action@v0.35.0
 
 # ✅ SAFE — SHA is immutable
-- uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
-- uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1  # v0.35.0
+- uses: actions/checkout@<full commit SHA>  # vX.Y.Z
+- uses: aquasecurity/trivy-action@<full commit SHA>  # vX.Y.Z
 ```
 
 **How to get the SHA:**
 ```bash
-# From GitHub UI: commit history of the action repo → copy full SHA
-# Or via API:
-gh api repos/actions/checkout/git/ref/tags/v4 --jq '.object.sha'
+gh release view --repo actions/checkout --json tagName --jq .tagName   # newest version
+gh api repos/actions/checkout/commits/<tag> --jq .sha                  # commit SHA of the tag
 ```
 
-Always include the tag as a comment so humans know what version it is.
+Use the `commits/<tag>` endpoint: `git/ref/tags/<tag>` returns the SHA of the *tag object* for
+annotated tags, not of the commit. Never write a SHA from memory.
+
+Always include the exact version as a comment so humans and Dependabot know what it is.
+Container images used by actions or `docker run` are pinned by digest as well.
 
 ---
 
@@ -54,7 +57,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: step-security/harden-runner@v2
+      - uses: step-security/harden-runner@<SHA>  # vX.Y.Z, first step of the job
         with:
           egress-policy: audit        # start with audit, move to block after baseline
           # egress-policy: block      # block unexpected outbound connections
@@ -67,6 +70,8 @@ jobs:
 1. Start with `egress-policy: audit`
 2. Review baseline in StepSecurity dashboard
 3. Move to `egress-policy: block` with explicit `allowed-endpoints`
+
+All repos currently use `audit`. The docker repo runs without Harden-Runner on purpose.
 
 ---
 
@@ -85,7 +90,9 @@ zizmor .github/workflows/
 zizmor .github/workflows/deploy.yml
 ```
 
-Run zizmor before committing any workflow change.
+Run zizmor before committing any workflow change. It is not installed on the user's Mac: ask before
+installing it, or rely on the zizmor CI job and say that it was not run locally. On private repos
+without Advanced Security set `advanced-security: false` and `annotations: true`.
 
 ---
 
@@ -110,7 +117,7 @@ Set `permissions: {}` at workflow level to deny all by default, then grant per j
 
 ## Dependabot / Renovate
 
-**Dependabot** (already configured in docker repo):
+**Dependabot** (reference: docker repo):
 ```yaml
 # .github/dependabot.yml
 version: 2
@@ -119,6 +126,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7       # do not pull a release that is hours old
     groups:
       actions:
         patterns: ["*"]
@@ -127,7 +136,10 @@ updates:
 Add to every repo. Dependabot creates PRs for action updates — review and merge
 to keep SHAs current.
 
-**Renovate** — alternative with more flexibility, can auto-merge patch updates.
+Several repos auto-merge patch and minor bumps (`dependabot-auto-merge.yml`). That workflow needs a
+build or test that runs first, so a broken bump is not merged.
+
+**Renovate** is used on GitLab (Slidev presentations).
 
 ---
 
@@ -136,7 +148,7 @@ to keep SHAs current.
 Scan for secrets and misconfigs (as in docker repo):
 ```yaml
 - name: Scan for secrets and misconfigs
-  uses: aquasecurity/trivy-action@<SHA>  # v0.35.0
+  uses: aquasecurity/trivy-action@<SHA>  # vX.Y.Z
   with:
     scan-type: fs
     scan-ref: .
@@ -179,11 +191,13 @@ Key checks: Branch protection, dependency pinning, CI tests, code review.
 - [ ] All actions pinned to full commit SHA with tag comment
 - [ ] `permissions:` set to minimum required per job
 - [ ] Harden-Runner added (at least in audit mode)
-- [ ] No secrets in env vars — use `${{ secrets.NAME }}`
+- [ ] Secrets passed as step-level `env: X: ${{ secrets.X }}`, never interpolated into a `run:` script
+- [ ] Untrusted `${{ github.event.* }}` values never interpolated into `run:`; pass them through `env:`
+- [ ] `persist-credentials: false` on checkout unless the job pushes
 - [ ] No `pull_request_target` with untrusted code checkout
 - [ ] zizmor passes with no HIGH/CRITICAL findings
 - [ ] Dependabot enabled for github-actions ecosystem
-- [ ] Trivy scan in CI for secrets and misconfigs
+- [ ] Secret scan in CI (TruffleHog on the full history, or Trivy); Trivy for misconfigs
 
 ---
 
@@ -212,10 +226,15 @@ dependency dropped a RAT. Projects using `^` ranges pulled it automatically.
 
 ---
 
-## Repos and Current State
+## Current State of the Repos
 
-| Repo | SHA pinning | Harden-Runner | zizmor | Dependabot |
-|---|---|---|---|---|
-| docker.home.ondrejsramek.cz | ✅ (checkout, trivy) | ❌ | ❌ | ✅ (actions) |
-| infrastructure.sramkovi.family | ❌ (tags only) | ❌ | ❌ | ❌ |
-| skoleni-kyberneticke-bezpecnosti | unknown | ❌ | ❌ | ❌ |
+Do not keep a table here, it goes stale. Check it when needed (pull first):
+
+```bash
+cd ~/Dev; for d in */.github/workflows; do
+  n=$(grep -hE 'uses: ' "$d"/*.yml | grep -vE 'uses: \./' | grep -vcE '@[0-9a-f]{40}')
+  echo "$d unpinned=$n harden=$(grep -l harden-runner "$d"/*.yml | wc -l) zizmor=$(grep -li zizmor "$d"/*.yml | wc -l)"
+done
+```
+
+Reference implementations: `learning-portal`, `flowspot`, `grav-theme-terapiedomovem`.
