@@ -5,6 +5,7 @@ set -u -o pipefail
 
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
+since=$(date -v-12m +%Y-%m-%d 2>/dev/null || date -d '12 months ago' +%Y-%m-%d)
 fail() { echo "!! INCOMPLETE: $1"; }
 
 GH_USER=$(gh api user --jq .login) || { fail "GitHub login"; GH_USER=""; }
@@ -30,6 +31,7 @@ gh_runs() {
 }
 
 gl_project() { # id, path, default branch
+  set -o pipefail # not inherited by the bash that xargs starts
   glab api "projects/$1/merge_requests?state=opened&per_page=100" 2>/dev/null </dev/null \
     | jq -r '.[] | ["MR", .detailed_merge_status, .author.username, .title, .web_url] | @tsv' \
     || echo "!! INCOMPLETE: merge requests of $2"
@@ -45,8 +47,10 @@ if [ -n "$GH_USER" ]; then
   gh_prs "fork:only" || fail "GitHub PRs in forks"
 
   echo; echo "## GitHub: failed latest run on the default branch"
-  if gh repo list "$GH_USER" --limit 300 --no-archived --source --json nameWithOwner,defaultBranchRef \
-    --jq '.[] | select(.defaultBranchRef.name != "") | "\(.nameWithOwner) \(.defaultBranchRef.name)"' >"$tmp/gh"; then
+  # Old forks are only bookmarks; forks pushed in the last 12 months are active work.
+  if gh repo list "$GH_USER" --limit 300 --no-archived --json nameWithOwner,defaultBranchRef,isFork,pushedAt \
+    --jq '.[] | select(.defaultBranchRef.name != "")
+      | select((.isFork | not) or (.pushedAt > "'"$since"'")) | "\(.nameWithOwner) \(.defaultBranchRef.name)"' >"$tmp/gh"; then
     xargs -P 6 -L 1 bash -c 'gh_runs "$0" "$1"' <"$tmp/gh"
   else fail "GitHub repository list"; fi
 
@@ -64,7 +68,6 @@ if [ -n "$GH_USER" ]; then
 fi
 
 echo; echo "## GitLab: open MRs and failed default-branch pipelines (owned projects active in the last 12 months)"
-since=$(date -v-12m +%Y-%m-%d 2>/dev/null || date -d '12 months ago' +%Y-%m-%d)
 if glab api "projects?owned=true&archived=false&per_page=100&order_by=last_activity_at&last_activity_after=${since}T00:00:00Z" \
   | jq -r '.[] | select(.default_branch != null) | "\(.id) \(.path_with_namespace) \(.default_branch)"' >"$tmp/gl"; then
   xargs -P 6 -L 1 bash -c 'gl_project "$0" "$1" "$2"' <"$tmp/gl"

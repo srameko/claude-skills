@@ -38,8 +38,9 @@ A `Content-Security-Policy` helps too, but test it: inline scripts break.
 
 ## 4. Test locally
 
-`python3 -m http.server <port> --bind 127.0.0.1` in the site directory, then the built-in browser: main functions, console
-errors, missing files, light and dark, desktop **and mobile**. The browser caches old files: reload with
+`npx --yes wrangler@latest pages dev <dist> --ip 127.0.0.1 --port <port>` applies `_headers` as Pages does
+(`python3 -m http.server` does not, so a broken CSP would show only after the deploy). Then the built-in
+browser: main functions, console errors, missing files, light and dark, desktop **and mobile**. The browser caches old files: reload with
 a new query string before deciding that a change did not work. Stop the server you started.
 
 ## 5. Deploy (only on the user's instruction)

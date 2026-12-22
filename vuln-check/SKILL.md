@@ -22,7 +22,8 @@ A public CVE number may be searched online. Customer names, incident data and IO
 
 ## 2. Search where the component really runs
 
-List repositories fresh each time: `gh repo list`, `glab api 'projects?owned=true&per_page=100' --paginate`.
+List repositories fresh each time: `gh repo list --limit 500` (the default is only 30) and
+`glab api 'projects?owned=true&per_page=100' --paginate`. Compare the count with the number searched.
 Include an organization only when the user asks for "all" or names it.
 
 `gh search code` covers default branches only and misses some files, so an empty result is not proof.
